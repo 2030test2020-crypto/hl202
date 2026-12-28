@@ -1,0 +1,44 @@
+name: H3C HL202 firmware check
+
+on:
+  schedule:
+    # 09:00 Asia/Shanghai (UTC+8) every day
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for newer firmware
+        id: check
+        run: python3 scripts/check_firmware.py
+
+      - name: Open issue for new firmware
+        if: steps.check.outputs.has_update == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ steps.check.outputs.latest }}
+          BASELINE: ${{ steps.check.outputs.baseline }}
+        run: |
+          gh issue create \
+            --title "H3C HL202 新固件: $LATEST" \
+            --body "发现比当前基准 $BASELINE 更新的固件版本 $LATEST。下载目录: https://onedrive.lk233.link/wrt_release/lk_h3c_hl202_du_c"
+
+      - name: Update baseline
+        if: steps.check.outputs.has_update == 'true'
+        env:
+          LATEST: ${{ steps.check.outputs.latest }}
+        run: |
+          echo "$LATEST" > firmware-baseline.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add firmware-baseline.txt
+          git commit -m "chore: update firmware baseline to $LATEST"
+          git push
